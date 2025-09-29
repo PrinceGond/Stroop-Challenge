@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Stroop Challenge Generator (GIF Enabled)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load GIF.js library for in-browser video (GIF) generation -->
+    <script src="https://unpkg.com/gif.js.optimized@1.0.1/dist/gif.js"></script> 
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #canvas-container {
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            border: 2px solid #3b82f6;
+            border-radius: 1rem;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            position: relative;
+        }
+        #stroopCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #loadingOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 1rem;
+            z-index: 10;
+        }
+        textarea {
+            min-height: 200px;
+            font-family: monospace;
+            resize: vertical;
+        }
+        .progress-bar {
+            width: 80%;
+            height: 10px;
+            background-color: #4b5563; /* Gray-600 */
+            border-radius: 5px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background-color: #10b981; /* Emerald-500 */
+            transition: width 0.1s;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-4 sm:p-8">
+
+    <div class="max-w-5xl mx-auto">
+        <h1 class="text-4xl font-extrabold text-gray-900 mb-2 text-center">🧠 GIF Video Asset Generator</h1>
+        <p class="text-center text-gray-600 mb-8">Generate a downloadable video (GIF) or timed PNG frames instantly.</p>
+
+        <!-- Main Configuration Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            
+            <!-- Challenge List Input (2/3 width) -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
+                <label for="challengeList" class="block text-xl font-semibold text-gray-800 mb-3">1. Challenge Sequence</label>
+                <textarea id="challengeList"
+                          class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm"
+                          placeholder="Example (TEXT: COLOR):&#10;RED: BLUE&#10;GREEN: RED&#10;BLUE: GREEN&#10;..."></textarea>
+                <p class="text-xs text-gray-500 mt-2">Format: **TEXT:COLOR**. Use standard color names (e.g., RED) or hex codes (e.g., #FF0000).</p>
+            </div>
+
+            <!-- Global Settings & Actions (1/3 width) -->
+            <div class="space-y-6 bg-white p-6 rounded-xl shadow-lg">
+                <label class="block text-xl font-semibold text-gray-800 mb-3">2. Global Settings</label>
+                
+                <!-- Background Color -->
+                <div>
+                    <label for="bgColor" class="block text-sm font-medium text-gray-700 mb-1">Background Color</label>
+                    <input type="color" id="bgColor" value="#000000"
+                           class="w-full h-10 border-2 border-gray-300 rounded-lg overflow-hidden">
+                </div>
+
+                <!-- Frame Duration (NEW FEATURE) -->
+                <div>
+                    <label for="frameDuration" class="block text-sm font-medium text-gray-700 mb-1">Frame Duration (ms)</label>
+                    <input type="number" id="frameDuration" value="1500" min="50" max="5000"
+                           class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-base">
+                    <p class="text-xs text-gray-500 mt-1">Time each frame lasts in the GIF or PNG file name metadata.</p>
+                </div>
+
+                <!-- Shape/Icon Selector -->
+                <div>
+                    <label for="shapeSelector" class="block text-sm font-medium text-gray-700 mb-1">Shape/Icon Overlay</label>
+                    <select id="shapeSelector"
+                            class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                        <option value="none">None</option>
+                        <option value="circle">Circle</option>
+                        <option value="square">Square</option>
+                        <option value="triangle">Triangle</option>
+                    </select>
+                </div>
+                
+                <!-- Action Button: GIF Generation (FASTEST) -->
+                <button id="generateGifBtn" onclick="parseAndGenerateBatch('gif')"
+                        class="w-full px-6 py-3 bg-purple-600 text-white font-semibold rounded-full hover:bg-purple-700 transition duration-150 shadow-lg transform hover:scale-[1.01] active:scale-95">
+                    🚀 Generate & Download Video (GIF)
+                </button>
+                
+                <!-- Action Button: PNG Batch Download -->
+                <button id="generatePngsBtn" onclick="parseAndGenerateBatch('png')"
+                        class="w-full px-6 py-3 bg-red-600 text-white font-semibold rounded-full hover:bg-red-700 transition duration-150 shadow-md transform hover:scale-[1.01] active:scale-95">
+                    ⬇️ Download All PNG Frames (For HD Video Editors)
+                </button>
+
+                <div id="statusMessage" class="text-sm text-center font-medium mt-4 hidden"></div>
+            </div>
+        </div>
+
+        <!-- Canvas Output Area -->
+        <div id="canvas-container" class="relative">
+            <canvas id="stroopCanvas" width="800" height="450"></canvas>
+            <!-- Loading Overlay with Progress Bar -->
+            <div id="loadingOverlay" class="hidden">
+                <span id="loadingText">Compiling Video Frames...</span>
+                <div class="progress-bar">
+                    <div id="progressFill" class="progress-fill"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        const canvas = document.getElementById('stroopCanvas');
+        const ctx = canvas.getContext('2d');
+        const challengeList = document.getElementById('challengeList');
+        const bgColorInput = document.getElementById('bgColor');
+        const shapeSelector = document.getElementById('shapeSelector');
+        const frameDurationInput = document.getElementById('frameDuration');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingText = document.getElementById('loadingText');
+        const progressFill = document.getElementById('progressFill');
+        const statusMessage = document.getElementById('statusMessage');
+        const generatePngsBtn = document.getElementById('generatePngsBtn');
+        const generateGifBtn = document.getElementById('generateGifBtn');
+
+        // Main drawing function (unchanged)
+        const drawStroopCard = (text, textColor, bgColor, shapeType) => {
+            // ... (Drawing logic remains the same for consistency)
+            const W = canvas.width;
+            const H = canvas.height;
+            const centerX = W / 2;
+            const centerY = H / 2;
+            const shapeSize = 150; 
+            const maxWidth = W * 0.9;
+            let fontSize = 100;
+
+            // 1. Draw Background
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, W, H);
+
+            // 2. Draw Shape/Icon
+            ctx.strokeStyle = textColor;
+            ctx.lineWidth = 15;
+            ctx.beginPath();
+            
+            switch (shapeType) {
+                case 'circle':
+                    ctx.arc(centerX, centerY, shapeSize, 0, Math.PI * 2);
+                    ctx.stroke();
+                    break;
+                case 'square':
+                    ctx.rect(centerX - shapeSize, centerY - shapeSize, shapeSize * 2, shapeSize * 2);
+                    ctx.stroke();
+                    break;
+                case 'triangle':
+                    const height = shapeSize * Math.sqrt(3);
+                    ctx.moveTo(centerX, centerY - height / 2);
+                    ctx.lineTo(centerX - shapeSize * 1.5, centerY + height / 2);
+                    ctx.lineTo(centerX + shapeSize * 1.5, centerY + height / 2);
+                    ctx.closePath();
+                    ctx.stroke();
+                    break;
+            }
+
+            // 3. Draw Text
+            ctx.fillStyle = textColor;
+            ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
+            
+            while (ctx.measureText(text).width > maxWidth && fontSize > 30) {
+                fontSize -= 5;
+                ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
+            }
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, centerX, centerY);
+        };
+
+        // --- Core Batch Processor ---
+        window.parseAndGenerateBatch = async (mode) => {
+            const lines = challengeList.value.trim().split('\n').filter(line => line.trim() !== '');
+            const cardsToGenerate = [];
+            const bgColor = bgColorInput.value;
+            const shape = shapeSelector.value;
+            const durationMs = parseInt(frameDurationInput.value);
+            
+            statusMessage.classList.add('hidden');
+            let hasError = false;
+
+            // 1. Parse Input and Validation
+            for (const line of lines) {
+                const parts = line.split(':').map(p => p.trim());
+                if (parts.length === 2 && parts[0] && parts[1]) {
+                    cardsToGenerate.push({
+                        text: parts[0].toUpperCase(), // Ensure text is uppercase
+                        color: parts[1],
+                        filename: `${parts[0].toLowerCase()}_${parts[1].toLowerCase()}`
+                    });
+                } else {
+                    statusMessage.textContent = `Error: Invalid format on line: ${line}`;
+                    statusMessage.classList.remove('hidden');
+                    statusMessage.classList.remove('text-green-600');
+                    statusMessage.classList.add('text-red-600');
+                    hasError = true;
+                    break;
+                }
+            }
+            
+            if (hasError || cardsToGenerate.length === 0) {
+                if (cardsToGenerate.length === 0 && !hasError) {
+                    statusMessage.textContent = "Please enter at least one challenge.";
+                    statusMessage.classList.remove('hidden');
+                    statusMessage.classList.add('text-red-600');
+                }
+                return;
+            }
+
+            // 2. Set UI State
+            generatePngsBtn.disabled = true;
+            generateGifBtn.disabled = true;
+            loadingOverlay.classList.remove('hidden');
+
+            // 3. Route to Generation Mode
+            if (mode === 'gif') {
+                await generateGif(cardsToGenerate, bgColor, shape, durationMs);
+            } else if (mode === 'png') {
+                await generatePngs(cardsToGenerate, bgColor, shape, durationMs);
+            }
+
+            // 4. Reset UI State
+            generatePngsBtn.disabled = false;
+            generateGifBtn.disabled = false;
+            loadingOverlay.classList.add('hidden');
+        };
+
+        // --- PNG Generation (Requires browser download permission for multiple files) ---
+        const generatePngs = (cards, bgColor, shape, durationMs) => {
+            return new Promise((resolve) => {
+                const total = cards.length;
+                const downloadNext = (index) => {
+                    if (index >= total) {
+                        statusMessage.textContent = `Successfully generated and downloaded ${total} timed PNG frames!`;
+                        statusMessage.classList.remove('hidden');
+                        statusMessage.classList.add('text-green-600');
+                        resolve();
+                        return;
+                    }
+
+                    const card = cards[index];
+                    loadingText.textContent = `Downloading Frame ${index + 1}/${total}`;
+                    progressFill.style.width = `${(index / total) * 100}%`;
+                    
+                    drawStroopCard(card.text, card.color, bgColor, shape);
+
+                    // Trigger download with duration metadata in the filename
+                    const dataURL = canvas.toDataURL('image/png');
+                    const a = document.createElement('a');
+                    a.href = dataURL;
+                    a.download = `card_${String(index + 1).padStart(2, '0')}_${card.filename}_${durationMs}ms.png`;
+                    
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+
+                    // Delay to allow browser time to start the download
+                    setTimeout(() => downloadNext(index + 1), 500); 
+                };
+                downloadNext(0);
+            });
+        };
+
+        // --- GIF Generation (FASTEST for video content) ---
+        const generateGif = (cards, bgColor, shape, durationMs) => {
+            return new Promise((resolve, reject) => {
+                loadingText.textContent = "Initializing GIF Encoder...";
+                progressFill.style.width = '0%';
+                
+                // Initialize gif.js worker
+                const gif = new GIF({
+                    workers: 2, // Use 2 web workers for faster compilation
+                    quality: 10, // Good quality
+                    width: canvas.width,
+                    height: canvas.height,
+                    workerScript: 'https://unpkg.com/gif.js.optimized@1.0.1/dist/gif.worker.js'
+                });
+
+                // Add frames to the GIF
+                cards.forEach((card) => {
+                    drawStroopCard(card.text, card.color, bgColor, shape);
+                    // Add the canvas content as a frame, using the user-defined duration
+                    gif.addFrame(ctx, { delay: durationMs, copy: true });
+                });
+
+                // Set up progress and finished handlers
+                gif.on('progress', (p) => {
+                    loadingText.textContent = `Compiling Frames: ${Math.round(p * 100)}%`;
+                    progressFill.style.width = `${p * 100}%`;
+                });
+
+                gif.on('finished', (blob) => {
+                    // Create download link from the compiled blob
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `Stroop_Challenge_${cards.length}_frames.gif`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url); // Clean up the object URL
+
+                    statusMessage.textContent = `Successfully generated and downloaded a video (.gif) with ${cards.length} frames!`;
+                    statusMessage.classList.remove('hidden');
+                    statusMessage.classList.add('text-green-600');
+                    resolve();
+                });
+
+                gif.on('error', (err) => {
+                    statusMessage.textContent = `Error generating GIF: ${err.message}`;
+                    statusMessage.classList.remove('hidden');
+                    statusMessage.classList.add('text-red-600');
+                    reject(err);
+                });
+
+                // Start encoding
+                loadingText.textContent = "Encoding GIF (0%)...";
+                gif.render();
+            });
+        };
+        
+        // Initial draw
+        window.addEventListener('load', () => {
+            drawStroopCard("GET READY", "#FFFFFF", "#000000", "none");
+        });
+    </script>
+</body>
+</html>
